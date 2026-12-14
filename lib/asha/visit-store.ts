@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import type { VisitRecord } from './types'
 
-const STORAGE_KEY = 'asha-sahayak:visits:v1'
+const STORAGE_KEY = 'asha_sahayak_visits'
 const MINUTE = 60_000
 
 function buildSampleVisits(): VisitRecord[] {
@@ -85,16 +85,19 @@ function getSnapshot(): VisitRecord[] {
   if (cache) return cache
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      cache = JSON.parse(raw) as VisitRecord[]
+    if (raw !== null) {
+      const parsed: unknown = JSON.parse(raw)
+      cache = Array.isArray(parsed) ? (parsed as VisitRecord[]) : []
       return cache
     }
+    const samples = buildSampleVisits()
+    persist(samples)
+    return samples
   } catch {
-    // Fall through to sample data on corrupt storage.
+    // Keep unreadable saved data untouched rather than replacing it with samples.
+    cache = []
+    return cache
   }
-  const samples = buildSampleVisits()
-  persist(samples)
-  return samples
 }
 
 const getServerSnapshot = () => null

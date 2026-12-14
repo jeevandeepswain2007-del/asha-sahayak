@@ -113,10 +113,15 @@ export function usePrismaSTT({ language, noise, onFinal }: Options) {
     }
     recognizer.onerror = (event) => {
       setError(
-        event.error === 'not-allowed'
-          ? 'Microphone permission was blocked. Allow mic access, or type a note / use a preset.'
-          : `Speech capture stopped (${event.error}). Try again or type the note.`,
+        event.error === 'not-allowed' || event.error === 'service-not-allowed'
+          ? 'Microphone permission was blocked. You can continue with the typed transcript box or a quick-test preset.'
+          : `Speech capture stopped (${event.error}). Continue with the typed transcript box or try again.`,
       )
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        recognizerRef.current = null
+        setStatus('idle')
+        setInterim('')
+      }
     }
     recognizer.onend = () => {
       recognizerRef.current = null
