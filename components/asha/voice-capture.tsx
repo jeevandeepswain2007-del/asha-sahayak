@@ -72,7 +72,7 @@ export const VoiceCapture = forwardRef<HTMLElement, VoiceCaptureProps>(function 
           <h2 id="capture-heading" className="text-base font-bold">
             Voice Capture
           </h2>
-          <p className="text-xs text-muted-foreground">Gnani Prisma STT · simulated</p>
+          <p className="text-xs text-muted-foreground">Browser speech recognition with typed-note fallback</p>
         </div>
         <label className="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl border bg-muted px-3 text-sm font-medium">
           <AudioLines className="size-4 text-muted-foreground" aria-hidden="true" />

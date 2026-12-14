@@ -36,6 +36,8 @@ interface VisitFormProps {
   onClear: () => void
   hasDanger: boolean
   saveMessage: string | null
+  autoSaveAfterSpeaking: boolean
+  onAutoSaveAfterSpeakingChange: (enabled: boolean) => void
 }
 
 function FieldShell({
@@ -96,6 +98,8 @@ export function VisitForm({
   onClear,
   hasDanger,
   saveMessage,
+  autoSaveAfterSpeaking,
+  onAutoSaveAfterSpeakingChange,
 }: VisitFormProps) {
   const isEmpty = Object.values(fields).every((value) => !value)
   const canSave = Boolean(fields.name.trim() || fields.beneficiaryId.trim())
@@ -197,6 +201,18 @@ export function VisitForm({
           <input id="field-nextVisit" type="date" value={fields.nextVisit} onChange={(e) => onFieldChange('nextVisit', e.target.value)} className={inputClass} />,
         )}
       </div>
+
+      <label className="flex min-h-12 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
+        <span className="font-medium">Auto-save after speaking</span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={autoSaveAfterSpeaking}
+          onChange={(event) => onAutoSaveAfterSpeakingChange(event.target.checked)}
+          className="size-5 accent-primary"
+          aria-label="Auto-save after speaking"
+        />
+      </label>
 
       <div className="flex flex-col gap-2 rounded-xl bg-muted p-3">
         <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">

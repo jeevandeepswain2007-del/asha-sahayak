@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useEvonExtractor } from '@/hooks/use-evon-extractor'
 import { useTimbreTTS, type SpeechSegment } from '@/hooks/use-timbre-tts'
 import { detectDangerSigns } from '@/lib/asha/danger-signs'
-import { formatVisitDate, mergeFields } from '@/lib/asha/parser'
+import { formatVisitDate, mergeFields, parseTranscript } from '@/lib/asha/parser'
 import type { FieldKey, Language, TranscriptMeta, VisitFields } from '@/lib/asha/types'
 import { EMPTY_FIELDS, FIELD_LABELS, FIELD_ORDER } from '@/lib/asha/types'
 import { visitStore } from '@/lib/asha/visit-store'
@@ -25,6 +25,7 @@ export function AshaApp() {
   const [changedKeys, setChangedKeys] = useState<FieldKey[]>([])
   const [flashToken, setFlashToken] = useState(0)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
+  const [autoSaveAfterSpeaking, setAutoSaveAfterSpeaking] = useState(false)
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const captureRef = useRef<HTMLElement>(null)
 
@@ -36,25 +37,59 @@ export function AshaApp() {
     [transcripts, fields.vitals],
   )
 
+  const saveRecord = useCallback(
+    (recordFields: VisitFields, transcript: string) => {
+      if (!recordFields.name.trim() && !recordFields.beneficiaryId.trim()) return false
+      tts.stop()
+      const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `visit-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const recordedAt = Date.now()
+      const dangerSignsForRecord = detectDangerSigns(`${transcript} . ${recordFields.vitals}`)
+      visitStore.add({
+        ...recordFields,
+        name: recordFields.name.trim(),
+        beneficiaryId: recordFields.beneficiaryId.trim(),
+        id,
+        createdAt: recordedAt,
+        status: dangerSignsForRecord.length ? 'urgent' : 'verified',
+        dangerSigns: dangerSignsForRecord,
+        transcript,
+        language,
+      })
+      setHighlightId(id)
+      setSaveMessage(`Saved ${recordFields.name.trim() || recordFields.beneficiaryId.trim()} to Today's Visits`)
+      setFields(EMPTY_FIELDS)
+      setTranscripts([])
+      setLastTranscript(null)
+      setChangedKeys([])
+      return true
+    },
+    [language, tts],
+  )
+
   const handleTranscript = useCallback(
     async (text: string, meta: TranscriptMeta) => {
       setLastTranscript({ text, meta })
       setSaveMessage(null)
       tts.stop()
       const result = await extract(text)
-      if (!result) return
-      const correcting = correctionMode || result.isCorrection
+      const localFields = parseTranscript(text)
+      const parsedFields = mergeFields({ ...EMPTY_FIELDS, ...localFields }, result?.fields ?? {}).fields
+      const correcting = correctionMode || Boolean(result?.isCorrection)
       const startsNewVisit =
-        !correcting && Boolean(result.fields.name) && result.fields.name?.toLowerCase() !== fields.name.toLowerCase()
+        !correcting && Boolean(parsedFields.name) && parsedFields.name?.toLowerCase() !== fields.name.toLowerCase()
       const base = startsNewVisit ? EMPTY_FIELDS : fields
-      const { fields: merged, changed } = mergeFields(base, result.fields)
+      const { fields: merged, changed } = mergeFields(base, parsedFields)
+      const transcript = startsNewVisit ? text : [...transcripts, text].join(' | ')
       setFields(merged)
       setTranscripts((prev) => (startsNewVisit ? [text] : [...prev, text]))
       setChangedKeys(changed)
       setFlashToken((t) => t + 1)
       setCorrectionMode(false)
+      if (autoSaveAfterSpeaking && meta.source === 'mic') saveRecord(merged, transcript)
     },
-    [correctionMode, extract, fields, tts],
+    [autoSaveAfterSpeaking, correctionMode, extract, fields, saveRecord, transcripts, tts],
   )
 
   const handleFieldChange = (key: FieldKey, value: string) => {
@@ -89,31 +124,7 @@ export function AshaApp() {
   }
 
   const save = () => {
-    if (!fields.name.trim() && !fields.beneficiaryId.trim()) return
-    tts.stop()
-    const id = `visit-${Date.now()}`
-    const urgent = dangerSigns.length > 0
-    visitStore.add({
-      ...fields,
-      name: fields.name.trim(),
-      beneficiaryId: fields.beneficiaryId.trim(),
-      id,
-      createdAt: Date.now(),
-      status: urgent ? 'urgent' : 'verified',
-      dangerSigns,
-      transcript: transcripts.join(' | '),
-      language,
-    })
-    setHighlightId(id)
-    setSaveMessage(
-      urgent
-        ? `${fields.name || 'Record'} saved and flagged for urgent PHC referral.`
-        : `${fields.name || 'Record'} saved & verified.`,
-    )
-    setFields(EMPTY_FIELDS)
-    setTranscripts([])
-    setLastTranscript(null)
-    setChangedKeys([])
+    saveRecord(fields, transcripts.join(' | '))
   }
 
   return (
@@ -148,6 +159,8 @@ export function AshaApp() {
             onClear={clearDraft}
             hasDanger={dangerSigns.length > 0}
             saveMessage={saveMessage}
+            autoSaveAfterSpeaking={autoSaveAfterSpeaking}
+            onAutoSaveAfterSpeakingChange={setAutoSaveAfterSpeaking}
           />
         </div>
         <div className="lg:col-span-5">
